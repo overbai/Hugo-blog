@@ -4,6 +4,7 @@ locale: zh-cn
 theme: neon
 
 params:
+  favicon: /favicon.png
   author: 云朵少年
   mainSections: ["posts"]
   description: 欢迎来到我的博客
