@@ -1,6 +1,6 @@
 ---
 title: YYDS
-mdate: 2026-11-1
+mdate: 2026-11-01
 date: 2026-11-01
 categories: []
 
