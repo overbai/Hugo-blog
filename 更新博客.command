@@ -4,31 +4,29 @@ ERR=0
 
 echo "==== 望川博客 · 更新 ===="
 
-# ② 先拉取线上最新（用 merge，不用 rebase，双电脑同步更稳）
+# ① 先拉取线上最新（merge，双电脑同步更稳）
 echo "① 拉取线上最新…"
 if ! git pull --no-rebase --no-edit origin main; then
   echo ""
-  echo "   ⚠️ 拉取时出现冲突（多半是两台电脑改了同一篇文章）"
-  echo "   请手动打开冲突文件，删掉 <<<<<<< ======= >>>>>>> 标记后："
-  echo "     git add <冲突文件>"
-  echo "     git commit -m '解决冲突'"
-  echo "     git push origin main"
-  # 若合并进行到一半，给出安全退出提示，不自动 abort 以免误删
+  echo "   ⚠️ 拉取冲突（多半两台电脑改了同一篇文章）"
+  echo "   打开冲突文件删掉 <<<<<<< ======= >>>>>>> 标记后："
+  echo "     git add <冲突文件> && git commit -m '解决冲突' && git push origin main"
   if [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ]; then
-    echo "   （当前处于合并中；想放弃本次合并可运行：git merge --abort）"
+    echo "   （合并中；想放弃：git merge --abort）"
   fi
   ERR=1
 fi
 
-# ② 再检查并提交本机新文章
+# ② 提交本机新文章（排除 themes/neon：主题定制改动不入库，避免误报）
 if [ "$ERR" = 0 ]; then
   echo ""
   echo "② 检查本机新文章…"
-  if [ -z "$(git status --porcelain)" ]; then
-    echo "   本机无新改动"
+  CHANGES=$(git status --porcelain -- . ':(exclude)themes/neon')
+  if [ -z "$CHANGES" ]; then
+    echo "   本机无新改动（themes/neon 的定制改动不入库，已忽略）"
   else
-    git status --short
-    git add -A
+    git status --short -- . ':(exclude)themes/neon'
+    git add -A -- . ':(exclude)themes/neon'
     git commit -m "更新文章 $(date '+%m-%d %H:%M')" || ERR=1
   fi
 fi
