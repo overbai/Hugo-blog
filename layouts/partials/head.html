@@ -1,0 +1,143 @@
+{{- $page := .page -}}
+{{- $paper := .paper | default "washi" -}}
+{{- $isRTL := .isRTL | default false -}}
+{{- $siteTitle := site.Title -}}
+{{- $pageURL := $page.Permalink -}}
+{{- $paginator := .paginator -}}
+{{- with $paginator -}}
+  {{- $pageURL = .URL | absURL -}}
+{{- end -}}
+{{- $isFirst := or (not $paginator) (eq $paginator.PageNumber 1) -}}
+{{- $tagline := strings.TrimSpace (printf "%v" (site.Params.tagline | default "")) -}}
+{{- $pageTitle := $siteTitle -}}
+{{- if $page.IsHome -}}
+  {{- if ne $tagline "" -}}
+    {{- $pageTitle = printf "%s — %s" $siteTitle $tagline -}}
+  {{- end -}}
+{{- else if eq $page.Kind "404" -}}
+  {{- $pageTitle = printf "%s — %s" (i18n "neon_404_label" | default "Not Found") $siteTitle -}}
+{{- else -}}
+  {{- $label := partial "fn/post-label.html" $page -}}
+  {{- $pageTitle = printf "%s — %s" $label $siteTitle -}}
+{{- end -}}
+{{- $metaDesc := partial "fn/meta-description.html" $page -}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ $pageTitle }}</title>
+{{- if ne $metaDesc "" }}
+<meta name="description" content="{{ $metaDesc }}">
+{{- end }}
+{{- if ne $page.Kind "404" }}
+<link rel="canonical" href="{{ $pageURL }}">
+{{- end }}
+{{- if and $isFirst hugo.IsMultilingual -}}
+  {{- range $page.AllTranslations }}
+<link rel="alternate" hreflang="{{ .Language.Locale | default .Language.Lang }}" href="{{ .Permalink }}">
+  {{- end }}
+{{- end }}
+{{- with site.Home.OutputFormats.Get "RSS" }}
+<link rel="alternate" type="application/rss+xml" title="{{ $siteTitle }} RSS" href="{{ .RelPermalink }}">
+{{- end }}
+
+{{- /* Fallback favicon suite (override via static/images/favicon.* or params.favicon) */ -}}
+{{- with site.Params.favicon }}
+<link rel="icon" href="{{ . | relURL }}">
+{{- else }}
+<link rel="icon" type="image/svg+xml" href="{{ "images/favicon.svg" | relURL }}">
+<link rel="icon" type="image/png" sizes="32x32" href="{{ "images/favicon-32x32.png" | relURL }}">
+<link rel="shortcut icon" href="{{ "images/favicon.ico" | relURL }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ "images/apple-touch-icon.png" | relURL }}">
+{{- end }}
+
+{{- /* Open Graph & Twitter metadata */ -}}
+{{- $ogType := cond (and $page.IsPage (in (site.Params.mainSections | default (slice "post" "memo")) $page.Section)) "article" "website" -}}
+<meta property="og:type" content="{{ $ogType }}">
+<meta property="og:site_name" content="{{ $siteTitle }}">
+<meta property="og:title" content="{{ if $page.IsHome }}{{ $siteTitle }}{{ else }}{{ partial "fn/post-label.html" $page }}{{ end }}">
+{{- if ne $metaDesc "" }}
+<meta property="og:description" content="{{ $metaDesc }}">
+{{- end }}
+<meta property="og:url" content="{{ $pageURL }}">
+{{- $ogImg := "" -}}
+{{- if $page.IsPage -}}
+  {{- $t := partial "fn/thumb.html" (dict "page" $page "size" "neon-lead-plate" "force" true) -}}
+  {{- if $t.raw -}}{{- $ogImg = $t.raw | absURL -}}{{- end -}}
+{{- end -}}
+{{- if ne $ogImg "" }}
+<meta property="og:image" content="{{ $ogImg }}">
+<meta name="twitter:card" content="summary_large_image">
+{{- else }}
+<meta name="twitter:card" content="summary">
+{{- end }}
+
+{{- /* Preload the image displayed as a lead plate or single cover. */ -}}
+{{- $lcpSrc := "" -}}
+{{- $lcpSrcset := "" -}}
+{{- if and $page.IsHome $isFirst $paginator .preloadHomeLead -}}
+  {{- $homeLayout := lower (printf "%v" (site.Params.homeLayout | default "editorial")) -}}
+  {{- $showLead := partial "fn/opt-bool.html" (dict "key" "showLeadPost" "default" true) -}}
+  {{- if and (ne $homeLayout "index") $showLead $paginator.Pages -}}
+    {{- $lead := index $paginator.Pages 0 -}}
+    {{- if not (partial "fn/is-status.html" $lead) -}}
+      {{- $thumb := partial "fn/thumb.html" (dict "page" $lead "size" "neon-lead-plate") -}}
+      {{- $lcpSrc = $thumb.src -}}
+      {{- $lcpSrcset = $thumb.srcset -}}
+    {{- end -}}
+  {{- end -}}
+{{- else if and $page.IsPage (in (site.Params.mainSections | default (slice "post" "memo")) $page.Section) -}}
+  {{- $cover := partialCached "fn/single-cover.html" $page $page.RelPermalink -}}
+  {{- $lcpSrc = $cover.src -}}
+{{- end -}}
+{{- if findRE `(?i)^(https?://|//)` $lcpSrc -}}
+  {{- $remote := try (urls.Parse $lcpSrc) -}}
+  {{- if or $remote.Err (not $remote.Value.Hostname) -}}
+    {{- $lcpSrc = "" -}}
+  {{- else -}}
+    {{- $url := $remote.Value -}}
+    {{- $siteURL := urls.Parse site.BaseURL -}}
+    {{- $scheme := $url.Scheme | default $siteURL.Scheme -}}
+    {{- if or (ne (lower $url.Host) (lower $siteURL.Host)) (ne $scheme $siteURL.Scheme) }}
+<link rel="preconnect" href="{{ $scheme }}://{{ $url.Host }}" crossorigin>
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- with $lcpSrc }}
+<link rel="preload" as="image" href="{{ . | safeURL }}"{{ with $lcpSrcset }} {{ printf `imagesrcset="%s"` (htmlEscape .) | safeHTMLAttr }}{{ end }} fetchpriority="high">
+{{- end }}
+<link rel="preload" as="font" type="font/woff2" href="{{ "fonts/OpenSans-Regular.woff2" | relURL }}" crossorigin>
+
+{{- /* Apply saved or configured color theme before CSS paints to prevent flash */ -}}
+<script>(function(){try{var d=document.documentElement,s=d.getAttribute('data-neon-scheme')||'auto',t=localStorage.getItem('neon-theme');if(t==='light'||t==='dark'){d.setAttribute('data-neon-theme',t);}else if(s==='light'||s==='dark'){d.setAttribute('data-neon-theme',s);}}catch(e){}})();</script>
+
+{{- /* Concatenate, minify & fingerprint pure CSS via Hugo Pipes */ -}}
+{{- $cssMain := resources.Get "css/main.css" -}}
+{{- $cssExtras := resources.Get "css/hugo-extras.css" -}}
+{{- $cssParts := slice $cssMain $cssExtras -}}
+{{- if $isRTL -}}
+  {{- $cssParts = $cssParts | append (resources.Get "css/rtl.css") -}}
+{{- end -}}
+{{- $cssBundle := $cssParts | resources.Concat (cond $isRTL "css/neon-rtl.bundle.css" "css/neon.bundle.css") | minify | fingerprint -}}
+<link rel="stylesheet" href="{{ $cssBundle.RelPermalink }}" integrity="{{ $cssBundle.Data.Integrity }}">
+
+{{- /* Dynamic palette / accent CSS variable overrides when non-default */ -}}
+{{- $accent := strings.TrimSpace (printf "%v" (site.Params.accentColor | default "")) -}}
+{{- $hasCustomAccent := and (ne (lower $accent) "#85ced1") (gt (len (findRE `^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$` $accent)) 0) -}}
+{{- if or (ne $paper "washi") $hasCustomAccent -}}
+  {{- $pal := dict -}}
+  {{- if eq $paper "shiro" -}}
+    {{- $pal = dict "paper" "#ffffff" "paper_alt" "#f5f5f5" "surface" "#ffffff" "rule" "#e0e0e0" "rule_soft" "#eeeeee" "ink" "#171717" "ink_soft" "#3d3d3d" "muted" "#595959" "faint" "#6b6b6b" -}}
+  {{- else if eq $paper "asagi" -}}
+    {{- $pal = dict "paper" "#f2f4f3" "paper_alt" "#e8ecea" "surface" "#f8faf9" "rule" "#d3dad6" "rule_soft" "#e1e7e4" "ink" "#1f2422" "ink_soft" "#3f4744" "muted" "#525b57" "faint" "#616a66" -}}
+  {{- end -}}
+<style>:root{
+  {{- if $pal }}--neon-paper:{{ $pal.paper }};--neon-paper-alt:{{ $pal.paper_alt }};--neon-surface:{{ $pal.surface }};--neon-rule:{{ $pal.rule }};--neon-rule-soft:{{ $pal.rule_soft }};--neon-ink:{{ $pal.ink }};--neon-ink-soft:{{ $pal.ink_soft }};--neon-muted:{{ $pal.muted }};--neon-faint:{{ $pal.faint }};{{- end }}
+  {{- if $hasCustomAccent }}
+    {{- $accentDark := cond (eq (lower $accent) "#9e3b33") "#db6d62" (printf "color-mix(in srgb, %s 64%%, #ffffff)" $accent) -}}
+    --neon-accent:{{ $accent }};
+    --neon-accent-ink:{{ $accent }};
+    --neon-accent-dark:{{ $accentDark | safeCSS }};
+    --neon-on-accent:var(--neon-surface);
+  {{- end }}
+}</style>
+{{- end }}
+{{- partial "head-custom.html" $page -}}
